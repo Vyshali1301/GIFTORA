@@ -11,11 +11,14 @@ import {
 import type {
   ActivityItem,
   DemoUser,
+  ExclusionRule,
   GiftEvent,
   GiftPreferences,
+  MatchingResult,
   Participant,
   WishlistItem,
 } from '../types/giftora';
+import { generateSecretSantaMatching } from '../utils/matchingEngine';
 
 interface DemoStoreState {
   isSignedInDemo: boolean;
@@ -25,16 +28,45 @@ interface DemoStoreState {
   wishlist: WishlistItem[];
   openedAdventDays: number[];
   activities: ActivityItem[];
+  /**
+   * Local-only demo assignment storage: eventId -> { giverId -> receiverId }.
+   * Intentionally NOT exposed directly via UI or context value.
+   */
+  localAssignmentsByEvent: Record<string, Record<string, string>>;
 }
 
-interface DemoStoreContextValue extends DemoStoreState {
+interface ScopedAssignmentResult {
+  matched: boolean;
+  currentParticipant?: Participant;
+  recipient?: Participant;
+  matchedAt?: string;
+}
+
+interface DemoStoreContextValue extends Omit<DemoStoreState, 'localAssignmentsByEvent'> {
   signInDemo: (email?: string, name?: string) => void;
   signOutDemo: () => void;
   updateUser: (patch: Partial<DemoUser>) => void;
-  createDemoEvent: (event: Omit<GiftEvent, 'id' | 'inviteCode' | 'participants' | 'status'>) => GiftEvent;
-  joinDemoEventByCode: (code: string) => { ok: true; event: GiftEvent } | { ok: false; error: string };
-  addParticipant: (eventId: string, participant: Omit<Participant, 'id' | 'initials' | 'role'>) => void;
+  createDemoEvent: (
+    event: Omit<GiftEvent, 'id' | 'inviteCode' | 'participants' | 'status'>
+  ) => GiftEvent;
+  joinDemoEventByCode: (
+    code: string
+  ) => { ok: true; event: GiftEvent } | { ok: false; error: string };
+  addParticipant: (
+    eventId: string,
+    participant: Omit<Participant, 'id' | 'initials' | 'role'>
+  ) => void;
   removeParticipant: (eventId: string, participantId: string) => void;
+  addExclusion: (
+    eventId: string,
+    giverId: string,
+    receiverId: string,
+    bidirectional: boolean
+  ) => { ok: true } | { ok: false; error: string };
+  removeExclusion: (eventId: string, exclusionId: string) => void;
+  runEventMatching: (eventId: string) => MatchingResult;
+  resetEventMatching: (eventId: string) => void;
+  getMyAssignmentForEvent: (eventId: string) => ScopedAssignmentResult;
   updatePreferences: (next: GiftPreferences) => void;
   addWishlistItem: (item: Omit<WishlistItem, 'id'>) => void;
   updateWishlistItem: (id: string, patch: Partial<WishlistItem>) => void;
@@ -54,6 +86,7 @@ const DEFAULT_STATE: DemoStoreState = {
   wishlist: INITIAL_WISHLIST,
   openedAdventDays: [1, 2, 3],
   activities: INITIAL_ACTIVITY,
+  localAssignmentsByEvent: {},
 };
 
 function makeInitials(name: string): string {
@@ -61,6 +94,21 @@ function makeInitials(name: string): string {
   if (parts.length === 0) return 'GF';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function findCurrentParticipant(event: GiftEvent, user: DemoUser): Participant | undefined {
+  const emailLower = user.email.trim().toLowerCase();
+  const byEmail = event.participants.find(
+    (p) => p.email.trim().toLowerCase() === emailLower
+  );
+  if (byEmail) return byEmail;
+
+  const byName = event.participants.find(
+    (p) => p.name.trim().toLowerCase() === user.name.trim().toLowerCase()
+  );
+  if (byName) return byName;
+
+  return event.participants.find((p) => p.role === 'host') ?? event.participants[0];
 }
 
 function loadInitialState(): DemoStoreState {
@@ -71,13 +119,23 @@ function loadInitialState(): DemoStoreState {
     return {
       isSignedInDemo: parsed.isSignedInDemo ?? DEFAULT_STATE.isSignedInDemo,
       user: parsed.user ?? DEFAULT_STATE.user,
-      events: Array.isArray(parsed.events) && parsed.events.length > 0 ? parsed.events : DEFAULT_STATE.events,
+      events:
+        Array.isArray(parsed.events) && parsed.events.length > 0
+          ? parsed.events
+          : DEFAULT_STATE.events,
       preferences: parsed.preferences ?? DEFAULT_STATE.preferences,
       wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : DEFAULT_STATE.wishlist,
       openedAdventDays: Array.isArray(parsed.openedAdventDays)
         ? parsed.openedAdventDays
         : DEFAULT_STATE.openedAdventDays,
-      activities: Array.isArray(parsed.activities) ? parsed.activities : DEFAULT_STATE.activities,
+      activities: Array.isArray(parsed.activities)
+        ? parsed.activities
+        : DEFAULT_STATE.activities,
+      localAssignmentsByEvent:
+        parsed.localAssignmentsByEvent &&
+        typeof parsed.localAssignmentsByEvent === 'object'
+          ? parsed.localAssignmentsByEvent
+          : {},
     };
   } catch {
     return DEFAULT_STATE;
@@ -86,7 +144,9 @@ function loadInitialState(): DemoStoreState {
 
 const DemoStoreContext = createContext<DemoStoreContextValue | null>(null);
 
-export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const [state, setState] = useState<DemoStoreState>(loadInitialState);
 
   useEffect(() => {
@@ -149,6 +209,8 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id: `demo-event-${Date.now()}`,
       inviteCode: code,
       status: 'upcoming',
+      exclusions: [],
+      matchingStatus: 'not-run',
       participants: [
         {
           id: `host-${Date.now()}`,
@@ -201,6 +263,8 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const joinedEvent: GiftEvent = {
       ...template,
+      exclusions: template.exclusions ?? [],
+      matchingStatus: template.matchingStatus ?? 'not-run',
       participants: [
         ...template.participants,
         {
@@ -232,7 +296,10 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { ok: true, event: joinedEvent };
   };
 
-  const addParticipant: DemoStoreContextValue['addParticipant'] = (eventId, participant) => {
+  const addParticipant: DemoStoreContextValue['addParticipant'] = (
+    eventId,
+    participant
+  ) => {
     setState((prev) => ({
       ...prev,
       events: prev.events.map((ev) => {
@@ -251,7 +318,10 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
   };
 
-  const removeParticipant: DemoStoreContextValue['removeParticipant'] = (eventId, participantId) => {
+  const removeParticipant: DemoStoreContextValue['removeParticipant'] = (
+    eventId,
+    participantId
+  ) => {
     setState((prev) => ({
       ...prev,
       events: prev.events.map((ev) => {
@@ -259,9 +329,172 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return {
           ...ev,
           participants: ev.participants.filter((p) => p.id !== participantId),
+          exclusions: (ev.exclusions ?? []).filter(
+            (ex) => ex.giverId !== participantId && ex.receiverId !== participantId
+          ),
         };
       }),
     }));
+  };
+
+  const addExclusion: DemoStoreContextValue['addExclusion'] = (
+    eventId,
+    giverId,
+    receiverId,
+    bidirectional
+  ) => {
+    if (!giverId || !receiverId) {
+      return { ok: false, error: 'Select both participants to create an exclusion rule.' };
+    }
+    if (giverId === receiverId) {
+      return {
+        ok: false,
+        error: 'Self-assignment is always prevented automatically.',
+      };
+    }
+
+    const ev = state.events.find((e) => e.id === eventId);
+    if (!ev) return { ok: false, error: 'Event not found.' };
+
+    const existing = ev.exclusions ?? [];
+    const dup = existing.some(
+      (r) =>
+        (r.giverId === giverId && r.receiverId === receiverId) ||
+        (r.bidirectional && r.giverId === receiverId && r.receiverId === giverId)
+    );
+    if (dup) {
+      return { ok: false, error: 'That exclusion rule already exists.' };
+    }
+
+    const newRule: ExclusionRule = {
+      id: `ex-${Date.now()}`,
+      giverId,
+      receiverId,
+      bidirectional,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      events: prev.events.map((item) =>
+        item.id === eventId
+          ? { ...item, exclusions: [...(item.exclusions ?? []), newRule] }
+          : item
+      ),
+    }));
+
+    return { ok: true };
+  };
+
+  const removeExclusion: DemoStoreContextValue['removeExclusion'] = (
+    eventId,
+    exclusionId
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      events: prev.events.map((item) =>
+        item.id === eventId
+          ? {
+              ...item,
+              exclusions: (item.exclusions ?? []).filter((ex) => ex.id !== exclusionId),
+            }
+          : item
+      ),
+    }));
+  };
+
+  const runEventMatching: DemoStoreContextValue['runEventMatching'] = (eventId) => {
+    const ev = state.events.find((e) => e.id === eventId);
+    if (!ev) {
+      return {
+        ok: false,
+        reason: 'insufficient-participants',
+        error: 'Event not found.',
+      };
+    }
+
+    const result = generateSecretSantaMatching(ev.participants, ev.exclusions ?? []);
+    if (!result.ok) {
+      return result;
+    }
+
+    const matchedAt = new Date().toLocaleString();
+    setState((prev) => ({
+      ...prev,
+      localAssignmentsByEvent: {
+        ...prev.localAssignmentsByEvent,
+        [eventId]: result.assignments,
+      },
+      events: prev.events.map((item) =>
+        item.id === eventId
+          ? { ...item, matchingStatus: 'matched', matchedAt }
+          : item
+      ),
+      activities: [
+        {
+          id: `act-${Date.now()}`,
+          title: `Matched "${ev.name}"`,
+          description: `Local demo matching completed for ${ev.participants.length} participants. Assignments remain hidden.`,
+          timestamp: 'Just now',
+          category: 'event',
+        },
+        ...prev.activities.slice(0, 9),
+      ],
+    }));
+
+    return result;
+  };
+
+  const resetEventMatching: DemoStoreContextValue['resetEventMatching'] = (eventId) => {
+    const ev = state.events.find((e) => e.id === eventId);
+    setState((prev) => {
+      const nextAssignments = { ...prev.localAssignmentsByEvent };
+      delete nextAssignments[eventId];
+      return {
+        ...prev,
+        localAssignmentsByEvent: nextAssignments,
+        events: prev.events.map((item) =>
+          item.id === eventId
+            ? { ...item, matchingStatus: 'not-run', matchedAt: undefined }
+            : item
+        ),
+        activities: ev
+          ? [
+              {
+                id: `act-${Date.now()}`,
+                title: `Reset matching for "${ev.name}"`,
+                description: 'Cleared local demo assignments for this circle.',
+                timestamp: 'Just now',
+                category: 'event',
+              },
+              ...prev.activities.slice(0, 9),
+            ]
+          : prev.activities,
+      };
+    });
+  };
+
+  const getMyAssignmentForEvent: DemoStoreContextValue['getMyAssignmentForEvent'] = (
+    eventId
+  ) => {
+    const ev = state.events.find((e) => e.id === eventId);
+    if (!ev) return { matched: false };
+
+    const eventMap = state.localAssignmentsByEvent[eventId];
+    if (!eventMap) return { matched: false };
+
+    const me = findCurrentParticipant(ev, state.user);
+    if (!me) return { matched: false };
+
+    const recipientId = eventMap[me.id];
+    const recipient = ev.participants.find((p) => p.id === recipientId);
+    if (!recipient) return { matched: false };
+
+    return {
+      matched: true,
+      currentParticipant: me,
+      recipient,
+      matchedAt: ev.matchedAt,
+    };
   };
 
   const updatePreferences = (next: GiftPreferences) => {
@@ -338,10 +571,12 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState(DEFAULT_STATE);
   };
 
+  const { localAssignmentsByEvent: _omitAssignments, ...publicState } = state;
+
   return (
     <DemoStoreContext.Provider
       value={{
-        ...state,
+        ...publicState,
         signInDemo,
         signOutDemo,
         updateUser,
@@ -349,6 +584,11 @@ export const DemoStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         joinDemoEventByCode,
         addParticipant,
         removeParticipant,
+        addExclusion,
+        removeExclusion,
+        runEventMatching,
+        resetEventMatching,
+        getMyAssignmentForEvent,
         updatePreferences,
         addWishlistItem,
         updateWishlistItem,

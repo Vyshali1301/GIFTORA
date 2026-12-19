@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -16,6 +16,9 @@ import { PublicLayout } from '../components/layouts/PublicLayout';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { WebGLBoundary, usePrefersReducedMotion } from '../components/three/WebGLBoundary';
+
+const ChristmasVillage3D = lazy(() => import('../components/three/ChristmasVillage3D'));
 
 const HOW_IT_WORKS_STEPS = [
   {
@@ -77,6 +80,52 @@ const FEATURE_HIGHLIGHTS = [
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const reducedMotion = usePrefersReducedMotion();
+
+  const villageFallback = (
+    <div className="relative mx-auto max-w-md rounded-3xl border border-[#D4B16A]/50 bg-[#651D32] p-7 text-[#FFF8F0] shadow-[0_24px_54px_-16px_rgba(101,29,50,0.42)]">
+      <div className="flex items-center justify-between border-b border-[#F3DDE1]/15 pb-4">
+        <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4B16A]">
+          Winter Hearth 2026
+        </span>
+        <span className="rounded-full bg-[#82977B]/25 px-2.5 py-0.5 text-[11px] font-medium text-[#F3DDE1]">
+          Storybook Preview
+        </span>
+      </div>
+
+      <div className="my-7 flex flex-col items-center text-center">
+        <div className="relative flex h-28 w-28 items-center justify-center rounded-2xl border border-[#D4B16A]/60 bg-gradient-to-br from-[#A51F38] to-[#4f1526] shadow-[0_0_32px_-4px_rgba(212,177,106,0.4)]">
+          <Gift className="h-12 w-12 text-[#D4B16A]" aria-hidden="true" />
+          <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#D4B16A] text-[#2D141C] shadow">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </div>
+
+        <h2 className="mt-5 font-serif text-2xl font-semibold text-[#FFF8F0]">
+          Sealed With Warmth
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#F3DDE1]/85">
+          “Linen journals, cedarwood candles, and a handwritten clue tucked beneath
+          crimson ribbon.”
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-[#F3DDE1]/15 bg-[#4e1526]/70 p-3.5 text-center">
+        <div>
+          <p className="text-[11px] text-[#F3DDE1]/70">Budget</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#D4B16A]">$25–$50</p>
+        </div>
+        <div className="border-x border-[#F3DDE1]/15">
+          <p className="text-[11px] text-[#F3DDE1]/70">Exchange</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#FFF8F0]">Dec 24</p>
+        </div>
+        <div>
+          <p className="text-[11px] text-[#F3DDE1]/70">Circle</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#FFF8F0]">12 Guests</p>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <PublicLayout>
@@ -97,7 +146,7 @@ export const LandingPage: React.FC = () => {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55 }}
-            className="lg:col-span-7 space-y-6"
+            className="lg:col-span-6 space-y-6"
           >
             <Badge tone="gold">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -142,53 +191,27 @@ export const LandingPage: React.FC = () => {
             </div>
           </motion.div>
 
-          {/* Editorial Gift-Themed Visual Composition */}
+          {/* Interactive 3D Christmas Village & Santa Sleigh */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
+            initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.65, delay: 0.1 }}
-            className="lg:col-span-5"
+            className="lg:col-span-6"
           >
-            <div className="relative mx-auto max-w-md rounded-3xl border border-[#D4B16A]/50 bg-[#651D32] p-7 text-[#FFF8F0] shadow-[0_24px_54px_-16px_rgba(101,29,50,0.42)]">
-              <div className="flex items-center justify-between border-b border-[#F3DDE1]/15 pb-4">
-                <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4B16A]">
-                  Winter Hearth 2026
+            <div className="relative h-[380px] sm:h-[440px] w-full rounded-3xl border-2 border-[#D4B16A]/55 bg-[#2b0d17] shadow-[0_28px_64px_-16px_rgba(101,29,50,0.48)] overflow-hidden">
+              <WebGLBoundary fallback={villageFallback}>
+                <Suspense fallback={villageFallback}>
+                  <ChristmasVillage3D reducedMotion={reducedMotion} />
+                </Suspense>
+              </WebGLBoundary>
+              <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4B16A]/50 bg-[#2b0d17]/75 px-3 py-1 text-xs font-medium text-[#FFF8F0] backdrop-blur-xs">
+                  <Sparkles className="h-3.5 w-3.5 text-[#D4B16A]" aria-hidden="true" />
+                  GIFTORA 3D Village &amp; Santa’s Sleigh
                 </span>
-                <span className="rounded-full bg-[#82977B]/25 px-2.5 py-0.5 text-[11px] font-medium text-[#F3DDE1]">
-                  Demo Preview
+                <span className="hidden sm:inline-block rounded-full border border-[#F3DDE1]/25 bg-[#2b0d17]/70 px-2.5 py-1 text-[11px] font-medium text-[#F3DDE1]/85 backdrop-blur-xs">
+                  Drag to orbit
                 </span>
-              </div>
-
-              <div className="my-7 flex flex-col items-center text-center">
-                <div className="relative flex h-28 w-28 items-center justify-center rounded-2xl border border-[#D4B16A]/60 bg-gradient-to-br from-[#A51F38] to-[#4f1526] shadow-[0_0_32px_-4px_rgba(212,177,106,0.4)]">
-                  <Gift className="h-12 w-12 text-[#D4B16A]" aria-hidden="true" />
-                  <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#D4B16A] text-[#2D141C] shadow">
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                </div>
-
-                <h2 className="mt-5 font-serif text-2xl font-semibold text-[#FFF8F0]">
-                  Sealed With Warmth
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-[#F3DDE1]/85">
-                  “Linen journals, cedarwood candles, and a handwritten clue tucked beneath
-                  crimson ribbon.”
-                </p>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-[#F3DDE1]/15 bg-[#4e1526]/70 p-3.5 text-center">
-                <div>
-                  <p className="text-[11px] text-[#F3DDE1]/70">Budget</p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#D4B16A]">$25–$50</p>
-                </div>
-                <div className="border-x border-[#F3DDE1]/15">
-                  <p className="text-[11px] text-[#F3DDE1]/70">Exchange</p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#FFF8F0]">Dec 24</p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[#F3DDE1]/70">Circle</p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#FFF8F0]">12 Guests</p>
-                </div>
               </div>
             </div>
           </motion.div>

@@ -56,11 +56,26 @@ describe('GIFTORA Phase 1 Frontend', () => {
     expect(screen.getByText('Spiced Chestnut Candle')).toBeInTheDocument();
   });
 
-  it('displays explicit demo notice on Secret Santa Reveal and opens preview', () => {
+  it('shows honest unmatched state on Reveal before matching is run', () => {
     renderAt('/reveal');
-    expect(screen.getByText(/Demo Recipient Preview \(No Live Matching\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local Privacy Notice/i)).toBeInTheDocument();
+    expect(screen.getByText(/Matching Hasn’t Been Run Yet/i)).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Reveal Demo Recipient/i })
+      screen.getByRole('button', { name: /Go to Event Matching/i })
+    ).toBeInTheDocument();
+  });
+
+  it('renders Secret Christmas Constellation without exposing assignments', () => {
+    renderAt('/constellation');
+    expect(screen.getByText(/Secret Christmas Constellation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Zero Assignment Exposure/i)).toBeInTheDocument();
+  });
+
+  it('renders Gift Detective in transparent Rule-Based Demo Mode', () => {
+    renderAt('/gift-detective');
+    expect(screen.getByText(/No Live AI API Connected/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Score Gift Ideas/i })
     ).toBeInTheDocument();
   });
 

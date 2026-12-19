@@ -15,6 +15,7 @@ import { RevealPage } from './pages/RevealPage';
 import { GiftDetectivePage } from './pages/GiftDetectivePage';
 import { AdventCalendarPage } from './pages/AdventCalendarPage';
 import { SnowGlobePage } from './pages/SnowGlobePage';
+import { ConstellationPage } from './pages/ConstellationPage';
 import { ProfilePage, SettingsPage } from './pages/ProfileSettingsPage';
 import { AboutPage, HowItWorksPage, NotFoundPage } from './pages/InfoPages';
 
@@ -41,6 +42,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/gift-detective" element={<GiftDetectivePage />} />
       <Route path="/advent-calendar" element={<AdventCalendarPage />} />
       <Route path="/snow-globe" element={<SnowGlobePage />} />
+      <Route path="/constellation" element={<ConstellationPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings" element={<SettingsPage />} />
 

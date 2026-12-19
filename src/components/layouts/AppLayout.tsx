@@ -13,6 +13,7 @@ import {
   Settings,
   Snowflake,
   Sparkles,
+  Star,
   User,
   UserPlus,
   X,
@@ -47,6 +48,7 @@ const APP_NAV_GROUPS = [
     items: [
       { label: 'Advent Calendar', to: '/advent-calendar', icon: CalendarHeart },
       { label: 'Snow Globe', to: '/snow-globe', icon: Snowflake },
+      { label: 'Constellation', to: '/constellation', icon: Star },
     ],
   },
   {

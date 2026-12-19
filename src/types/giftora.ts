@@ -28,6 +28,17 @@ export interface Participant {
   status: ParticipantStatus;
   role: 'host' | 'member';
   note?: string;
+  city?: string;
+  bio?: string;
+  preferences?: GiftPreferences;
+  wishlistPreview?: WishlistItem[];
+}
+
+export interface ExclusionRule {
+  id: string;
+  giverId: string;
+  receiverId: string;
+  bidirectional: boolean;
 }
 
 export interface GiftEvent {
@@ -45,6 +56,9 @@ export interface GiftEvent {
   inviteCode: string;
   exchangePreferences: string;
   exclusionRules: string;
+  exclusions?: ExclusionRule[];
+  matchingStatus?: 'not-run' | 'matched';
+  matchedAt?: string;
   participants: Participant[];
 }
 
@@ -94,13 +108,20 @@ export interface ActivityItem {
   category: 'event' | 'wishlist' | 'advent' | 'detective';
 }
 
-export interface DemoRevealRecipient {
-  isDemoPreview: true;
-  name: string;
-  initials: string;
-  eventName: string;
-  city: string;
-  bio: string;
-  preferences: GiftPreferences;
-  wishlistPreview: WishlistItem[];
+export interface MatchingResultSuccess {
+  ok: true;
+  /** Maps giver participantId -> receiver participantId */
+  assignments: Record<string, string>;
 }
+
+export interface MatchingResultFailure {
+  ok: false;
+  error: string;
+  reason:
+    | 'insufficient-participants'
+    | 'duplicate-participants'
+    | 'no-valid-receiver'
+    | 'unsatisfiable-constraints';
+}
+
+export type MatchingResult = MatchingResultSuccess | MatchingResultFailure;
