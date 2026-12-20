@@ -32,9 +32,9 @@ describe('GIFTORA Phase 1 Frontend', () => {
     expect(screen.getAllByText(/Winter Hearth Secret Santa/i).length).toBeGreaterThan(0);
   });
 
-  it('validates Create Event form and creates a local demo event', () => {
+  it('validates Create Event form and creates a local event', () => {
     renderAt('/events/create');
-    fireEvent.click(screen.getByRole('button', { name: /Create Demo Event/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create Event/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Please provide an event name/i);
 
     fireEvent.change(screen.getByLabelText(/Event Name/i), {
@@ -43,8 +43,8 @@ describe('GIFTORA Phase 1 Frontend', () => {
     fireEvent.change(screen.getByLabelText(/Description/i), {
       target: { value: 'Cozy neighborhood winter exchange.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Create Demo Event/i }));
-    expect(screen.getByText(/Demo Event Created Locally/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Create Event/i }));
+    expect(screen.getByText(/Event Created/i)).toBeInTheDocument();
   });
 
   it('allows adding a wishlist item in local demo state', () => {
@@ -71,9 +71,13 @@ describe('GIFTORA Phase 1 Frontend', () => {
     expect(screen.getByText(/Zero Assignment Exposure/i)).toBeInTheDocument();
   });
 
-  it('renders Gift Detective in transparent Rule-Based Demo Mode', () => {
+  it('renders Gift Detective with curated matching messaging', () => {
     renderAt('/gift-detective');
-    expect(screen.getByText(/No Live AI API Connected/i)).toBeInTheDocument();
+    expect(screen.getByText(/Santa’s Investigation Room/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Thoughtfully matched gift ideas based on interests, preferences and budget\./i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No Live AI API Connected/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Score Gift Ideas/i })
     ).toBeInTheDocument();

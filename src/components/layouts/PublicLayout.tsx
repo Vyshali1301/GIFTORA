@@ -155,7 +155,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
                 </li>
                 <li>
                   <Link to="/dashboard" className="hover:text-[#FFF8F0] transition-colors">
-                    Demo Dashboard
+                    Dashboard
                   </Link>
                 </li>
                 <li>
@@ -196,7 +196,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
           </div>
 
           <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#F3DDE1]/15 pt-6 text-xs text-[#F3DDE1]/70 sm:flex-row sm:items-center">
-            <p>© 2026 GIFTORA — Phase 1 Frontend Showcase (Local Demo Mode).</p>
+            <p>© 2026 GIFTORA — Every Gift Has a Story.</p>
             <p>Crafted with Warm Ivory, Cherry Red &amp; Champagne Gold.</p>
           </div>
         </div>

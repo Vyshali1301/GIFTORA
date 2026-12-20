@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader2, Search, Sparkles, UserCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Search, Sparkles, UserCheck } from 'lucide-react';
 import { AppLayout } from '../components/layouts/AppLayout';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { DemoBanner } from '../components/ui/DemoBanner';
+import { AtmosphericBackdrop } from '../components/motion/AtmosphericBackdrop';
+import { InteractiveSpotlightCard } from '../components/motion/InteractiveSpotlightCard';
+import { SceneTransition } from '../components/motion/SceneTransition';
 import { useDemoStore } from '../context/DemoStoreContext';
 import { DEMO_GIFT_SUGGESTIONS } from '../data/mockData';
 import { rankGiftSuggestions, type ScoredGiftSuggestion } from '../utils/giftScoring';
@@ -32,21 +35,24 @@ export const GiftDetectivePage: React.FC = () => {
     : { matched: false as const };
   const initialEvent = events.find((e) => e.id === initialEventId);
 
-  const initialInterests = matchedAssignment.matched && matchedAssignment.recipient?.preferences
-    ? [
-        ...matchedAssignment.recipient.preferences.hobbies,
-        matchedAssignment.recipient.preferences.likes,
-      ]
-        .filter(Boolean)
-        .join(', ')
-    : '';
+  const initialInterests =
+    matchedAssignment.matched && matchedAssignment.recipient?.preferences
+      ? [
+          ...matchedAssignment.recipient.preferences.hobbies,
+          matchedAssignment.recipient.preferences.likes,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
 
   const [recipientName, setRecipientName] = useState(
     matchedAssignment.matched ? matchedAssignment.recipient?.name ?? '' : ''
   );
   const [interests, setInterests] = useState(initialInterests);
   const [dislikes, setDislikes] = useState(
-    matchedAssignment.matched ? matchedAssignment.recipient?.preferences?.dislikes ?? '' : ''
+    matchedAssignment.matched
+      ? matchedAssignment.recipient?.preferences?.dislikes ?? ''
+      : ''
   );
   const [budgetTier, setBudgetTier] = useState<'all' | 'under-25' | '25-50' | '50-100'>(
     matchedAssignment.matched ? mapBudgetToTier(initialEvent?.budgetMax) : '25-50'
@@ -62,7 +68,6 @@ export const GiftDetectivePage: React.FC = () => {
         budgetTier,
         category,
       }),
-    // Only compute once for initial render
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -106,42 +111,43 @@ export const GiftDetectivePage: React.FC = () => {
       setResults(scored);
       setLoading(false);
       logActivity({
-        title: 'Gift Detective (Rule-Based Demo)',
+        title: 'Gift Detective (Rule-Based)',
         description: `Ranked ${scored.length} curated gift ideas${
           recipientName ? ` for ${recipientName}` : ''
         }.`,
         category: 'detective',
       });
-    }, 350);
+    }, 650);
   };
 
   return (
     <AppLayout>
-      <div className="space-y-6">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-2">
-            <Badge tone="gold">Rule-Based Demo Mode (No External AI)</Badge>
-            <h1 className="font-serif text-3xl font-bold text-[#651D32] sm:text-4xl">
-              Gift Detective
-            </h1>
-            <p className="text-sm text-[#5C3E47]">
-              Scores our curated gift catalog using transparent keyword, category, dislike,
-              and budget matching.
-            </p>
+      <SceneTransition className="space-y-6">
+        {/* Santa's Investigation Room Hero */}
+        <section className="relative overflow-hidden rounded-3xl border border-[#D4B16A]/55 bg-gradient-to-br from-[#2b0d17] via-[#4a1627] to-[#651D32] p-6 sm:p-8 text-[#FFF8F0] shadow-[0_20px_48px_-16px_rgba(43,13,23,0.48)]">
+          <AtmosphericBackdrop variant="twilight" particleCount={14} />
+
+          <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-2">
+              <Badge tone="gold" className="!bg-[#D4B16A]/25 !text-[#FFF8F0] !border-[#D4B16A]/65">
+                Gift Detective
+              </Badge>
+              <h1 className="font-serif text-3xl font-bold sm:text-4xl">
+                Santa’s Investigation Room
+              </h1>
+              <p className="text-sm text-[#F3DDE1]/85 max-w-xl">
+                Thoughtfully matched gift ideas based on interests, preferences and budget.
+              </p>
+            </div>
+
+            {matchedAssignment.matched && matchedAssignment.recipient && (
+              <Button variant="gold" size="sm" onClick={handleLoadMatchedRecipient}>
+                <UserCheck className="h-4 w-4" aria-hidden="true" />
+                Load {matchedAssignment.recipient.name.split(' ')[0]}’s Clues
+              </Button>
+            )}
           </div>
-
-          {matchedAssignment.matched && matchedAssignment.recipient && (
-            <Button variant="secondary" size="sm" onClick={handleLoadMatchedRecipient}>
-              <UserCheck className="h-4 w-4" aria-hidden="true" />
-              Load {matchedAssignment.recipient.name.split(' ')[0]}’s Clues
-            </Button>
-          )}
-        </div>
-
-        <DemoBanner
-          title="No Live AI API Connected"
-          message="These recommendations use a deterministic, rule-based scorer over GIFTORA's curated catalog—no external AI model is called and no API keys are stored in the browser."
-        />
+        </section>
 
         <Card className="p-6 sm:p-7">
           <form onSubmit={handleGenerate} className="grid grid-cols-1 gap-4 md:grid-cols-12">
@@ -224,83 +230,113 @@ export const GiftDetectivePage: React.FC = () => {
 
             <div className="md:col-span-3 flex items-end justify-end">
               <Button type="submit" fullWidth disabled={loading}>
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Scoring Ideas...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    Score Gift Ideas
-                  </>
-                )}
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {loading ? 'Investigating…' : 'Score Gift Ideas'}
               </Button>
             </div>
           </form>
         </Card>
 
-        {/* Results */}
-        {loading ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <Card key={n} className="p-6 space-y-3 animate-pulse">
-                <div className="h-4 w-24 rounded bg-[#F3DDE1]" />
-                <div className="h-6 w-3/4 rounded bg-[#F3DDE1]" />
-                <div className="h-12 w-full rounded bg-[#F3DDE1]/60" />
+        {/* Animated Magnifying-Glass Investigation State */}
+        <AnimatePresence mode="wait">
+          {loading ? (
+            <motion.div
+              key="scanning"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="rounded-3xl border border-[#D4B16A]/55 bg-gradient-to-br from-[#2b0d17] via-[#54172b] to-[#651D32] p-12 text-center text-[#FFF8F0] space-y-4"
+            >
+              <motion.div
+                animate={{ x: [-18, 18, -18], y: [-6, 6, -6], rotate: [-12, 12, -12] }}
+                transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#D4B16A] bg-[#A51F38]/55 text-[#D4B16A] shadow-[0_0_32px_rgba(212,177,106,0.5)]"
+              >
+                <Search className="h-7 w-7" aria-hidden="true" />
+              </motion.div>
+              <p className="font-serif text-2xl font-bold text-[#D4B16A]">
+                Inspecting Clues &amp; Scoring Matches…
+              </p>
+            </motion.div>
+          ) : results.length === 0 ? (
+            <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <Card className="p-12 text-center space-y-3 border-dashed">
+                <Search className="mx-auto h-9 w-9 text-[#D99AA8]" aria-hidden="true" />
+                <h2 className="font-serif text-2xl font-bold text-[#651D32]">
+                  No curated gifts match that exact filter
+                </h2>
+                <p className="text-sm text-[#5C3E47]">
+                  Try selecting "All Budgets" or "All Categories" to view all catalog items.
+                </p>
               </Card>
-            ))}
-          </div>
-        ) : results.length === 0 ? (
-          <Card className="p-12 text-center space-y-3 border-dashed">
-            <Search className="mx-auto h-9 w-9 text-[#D99AA8]" aria-hidden="true" />
-            <h2 className="font-serif text-2xl font-bold text-[#651D32]">
-              No curated gifts match that exact filter
-            </h2>
-            <p className="text-sm text-[#5C3E47]">
-              Try selecting "All Budgets" or "All Categories" to view all catalog items.
-            </p>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {results.map(({ item, score, explanation }) => (
-              <Card key={item.id} hoverable className="p-6 flex flex-col justify-between space-y-4">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge tone="blush">{item.category}</Badge>
-                    <span className="font-serif text-lg font-bold text-[#A51F38]">
-                      {item.priceLabel}
-                    </span>
-                  </div>
-                  <h2 className="font-serif text-xl font-bold text-[#651D32]">
-                    {item.title}
-                  </h2>
-                  <p className="text-sm leading-relaxed text-[#5C3E47]">
-                    {item.reason}
-                  </p>
-                  <p className="rounded-lg bg-[#FFF8F0] border border-[#D4B16A]/35 px-3 py-2 text-xs text-[#651D32]">
-                    <strong>Rule match ({score}%):</strong> {explanation}
-                  </p>
-                </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="results"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+            >
+              {results.map(({ item, score, explanation }, idx) => (
+                <motion.div
+                  key={item.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.04 * idx, duration: 0.3 }}
+                >
+                  <InteractiveSpotlightCard className="p-6 h-full flex flex-col justify-between space-y-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge tone="blush">{item.category}</Badge>
+                        <span className="font-serif text-lg font-bold text-[#A51F38]">
+                          {item.priceLabel}
+                        </span>
+                      </div>
+                      <h2 className="font-serif text-xl font-bold text-[#651D32]">
+                        {item.title}
+                      </h2>
+                      <p className="text-sm leading-relaxed text-[#5C3E47]">
+                        {item.reason}
+                      </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D99AA8]/25 pt-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-md bg-[#FFF8F0] border border-[#D99AA8]/40 px-2 py-0.5 text-xs font-medium text-[#5C3E47]"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                  <span className="text-xs font-medium text-[#3f5239]">Curated</span>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
+                      {/* Visual Rule-Match Strength Bar */}
+                      <div className="rounded-xl bg-[#FFF8F0] border border-[#D4B16A]/35 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#651D32]">
+                          <span>Rule match</span>
+                          <span className="text-[#A51F38]">{score}%</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F3DDE1]">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${score}%` }}
+                            transition={{ duration: 0.55, delay: 0.06 * idx }}
+                            className="h-full rounded-full bg-gradient-to-r from-[#A51F38] to-[#D4B16A]"
+                          />
+                        </div>
+                        <p className="text-xs text-[#5C3E47]">{explanation}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D99AA8]/25 pt-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.tags.slice(0, 3).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-[#FFF8F0] border border-[#D99AA8]/40 px-2 py-0.5 text-xs font-medium text-[#5C3E47]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="text-xs font-medium text-[#3f5239]">Curated</span>
+                    </div>
+                  </InteractiveSpotlightCard>
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </SceneTransition>
     </AppLayout>
   );
 };

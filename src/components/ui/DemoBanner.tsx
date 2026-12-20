@@ -8,7 +8,7 @@ interface DemoBannerProps {
 }
 
 export const DemoBanner: React.FC<DemoBannerProps> = ({
-  title = 'Phase 1 Interactive Demo',
+  title = 'Local Mode Notice',
   message,
   className = '',
 }) => {

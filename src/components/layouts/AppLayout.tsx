@@ -19,6 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import { useDemoStore } from '../../context/DemoStoreContext';
+import { isAwsBackendConfigured } from '../../services/awsConfig';
+import { cognitoSignOut } from '../../services/cognitoAuth';
+import { setStoredIdToken } from '../../services/giftoraApi';
 import { BrandLogo } from '../ui/BrandLogo';
 
 interface AppLayoutProps {
@@ -65,7 +68,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { user, signOutDemo } = useDemoStore();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (isAwsBackendConfigured()) {
+      setStoredIdToken(null);
+      await cognitoSignOut();
+    }
     signOutDemo();
     navigate('/login');
   };
@@ -132,7 +139,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[#A51F38] hover:bg-[#F3DDE1]/60 cursor-pointer"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
-          <span>Sign Out (Demo)</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </div>
@@ -173,7 +180,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               </button>
               <span className="inline-flex items-center gap-2 rounded-full border border-[#D4B16A]/50 bg-[#F3DDE1]/55 px-3 py-1 text-xs font-medium text-[#651D32]">
                 <span className="h-2 w-2 rounded-full bg-[#82977B]" aria-hidden="true" />
-                Local Demo Workspace
+                Local Workspace
               </span>
             </div>
 

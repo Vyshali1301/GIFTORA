@@ -1,0 +1,247 @@
+﻿AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  GIFTORA â€” Serverless Secret Santa backend (Cognito + API Gateway HTTP API +
+  AWS Lambda + DynamoDB with transactional matching, private reveal, and safe
+  late participant dropout/reassignment).
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+  AllowedOrigin:
+    Type: String
+    Default: https://giftoraa.amplify.app
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - arm64
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref GiftoraTable
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # 1. Amazon Cognito User Pool & SPA App Client (No client secret)
+  # ---------------------------------------------------------------------------
+  GiftoraUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub giftora-users-${EnvironmentName}
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      Schema:
+        - Name: name
+          Required: true
+          Mutable: true
+
+  GiftoraUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub giftora-web-${EnvironmentName}
+      UserPoolId: !Ref GiftoraUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  # ---------------------------------------------------------------------------
+  # 2. Amazon DynamoDB Single-Table Design (PITR + Encryption + Invite GSI)
+  # ---------------------------------------------------------------------------
+  GiftoraTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub giftora-data-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # 3. API Gateway HTTP API with Cognito JWT Authorizer
+  # ---------------------------------------------------------------------------
+  GiftoraHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+          - http://localhost:5173
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - Idempotency-Key
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${GiftoraUserPool}
+              audience:
+                - !Ref GiftoraUserPoolClient
+            IdentitySource: $request.header.Authorization
+
+  # ---------------------------------------------------------------------------
+  # 4. AWS Lambda Business Logic (Least-Privilege DynamoDB Access)
+  # ---------------------------------------------------------------------------
+  GiftoraApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handler.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftoraTable
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        ListEvents:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events
+            Method: GET
+        CreateEvent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events
+            Method: POST
+        JoinEvent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/join
+            Method: POST
+        GetEvent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}
+            Method: GET
+        GetMyPreferences:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/preferences
+            Method: GET
+        SaveMyPreferences:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/preferences
+            Method: PUT
+        GetMyWishlist:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/wishlist
+            Method: GET
+        SaveMyWishlist:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/wishlist
+            Method: PUT
+        AddExclusion:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/exclusions
+            Method: POST
+        RunMatching:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/match
+            Method: POST
+        GetMyAssignment:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/assignment
+            Method: GET
+        WithdrawParticipant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/withdraw
+            Method: POST
+        GetMyNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GiftoraHttpApi
+            Path: /events/{eventId}/me/notifications
+            Method: GET
+
+Outputs:
+  ApiBaseUrl:
+    Description: API Gateway HTTP API endpoint (set as VITE_API_BASE_URL)
+    Value: !Sub https://${GiftoraHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Description: Cognito User Pool ID (set as VITE_COGNITO_USER_POOL_ID)
+    Value: !Ref GiftoraUserPool
+  UserPoolClientId:
+    Description: Cognito App Client ID (set as VITE_COGNITO_CLIENT_ID)
+    Value: !Ref GiftoraUserPoolClient
+  AwsRegion:
+    Description: AWS Region (set as VITE_AWS_REGION)
+    Value: !Ref AWS::Region
+  TableName:
+    Description: DynamoDB Table Name
+    Value: !Ref GiftoraTable
+
+

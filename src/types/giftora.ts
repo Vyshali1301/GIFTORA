@@ -1,7 +1,12 @@
 export type EventStatus = 'upcoming' | 'active' | 'completed';
 export type DeliveryMode = 'in-person' | 'shipped' | 'hybrid';
-export type ParticipantStatus = 'joined' | 'invited' | 'preferences-set';
+export type ParticipantStatus = 'joined' | 'invited' | 'preferences-set' | 'withdrawn';
 export type WishlistPriority = 'high' | 'medium' | 'low';
+export type WithdrawalScenario =
+  | 'before-matching'
+  | 'after-matching-no-reveals'
+  | 'after-matching-partial-reveal';
+export type WithdrawalPolicy = 'preserve-revealed' | 'controlled-rematch';
 
 export interface NotificationSettings {
   eventReminders: boolean;
@@ -54,12 +59,47 @@ export interface GiftEvent {
   participantLimit: number;
   status: EventStatus;
   inviteCode: string;
+  organizerId?: string;
+  activeMemberCount?: number;
   exchangePreferences: string;
   exclusionRules: string;
   exclusions?: ExclusionRule[];
   matchingStatus?: 'not-run' | 'matched';
   matchedAt?: string;
+  version?: number;
   participants: Participant[];
+}
+
+export interface WithdrawalAuditRecord {
+  id: string;
+  eventId: string;
+  withdrawnParticipantId: string;
+  withdrawnParticipantName: string;
+  scenario: WithdrawalScenario;
+  policyApplied: WithdrawalPolicy;
+  strategy:
+    | 'removed-before-matching'
+    | 'full-rematch-unrevealed'
+    | 'minimal-splice'
+    | 'constrained-resolve-preserved-revealed'
+    | 'controlled-rematch'
+    | 'rejected';
+  affectedParticipantCount: number;
+  preservedRevealCount: number;
+  timestamp: string;
+  idempotencyKey: string;
+  summary: string;
+}
+
+export interface ParticipantNotification {
+  id: string;
+  eventId: string;
+  recipientParticipantId: string;
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'action-required';
+  createdAt: string;
+  read: boolean;
 }
 
 export interface GiftPreferences {

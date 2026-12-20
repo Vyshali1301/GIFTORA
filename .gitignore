@@ -3,20 +3,28 @@ node_modules/
 .pnp
 .pnp.js
 
-# Build outputs
+# Build outputs & SAM artifacts
 dist/
 dist-ssr/
 build/
 out/
+.aws-sam/
 *.local
+
+# Generated archives & local databases
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+
+# Python caches
+__pycache__/
+*.py[cod]
 
 # Environment variables and secrets
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.*.local
+.env.*
+!.env.example
 *.pem
 *.key
 
